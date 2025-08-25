@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Jogo da Memória - ODS</title>
+  <style>
+    :root{
+      --p1:#2f74ff;
+      --p2:#ff4d4d;
+      --board-p1:#a3c4f3;
+      --board-p2:#f3a3a3;
+      --ok:#1f9d55;
+      --warn:#b7791f;
+      --muted:#666;
+      --gold:#d4a300;
+    }
+    *{box-sizing:border-box;}
+    body{
+      font-family: Arial, sans-serif;
+      margin:0; padding:0; background:#f7f7f7; color:#111;
+    }
+    header{
+      display:flex; align-items:center; justify-content:center;
+      gap:16px; padding:16px 12px;
+      background:#fff; border-bottom:1px solid #eee; position:sticky; top:0; z-index:5;
+    }
+    h1{margin:0; font-size:22px;}
+    .turn{
+      font-weight:bold; padding:6px 10px; border-radius:999px; background:#f1f1f1;
+    }
+    .badge{
+      display:inline-flex; align-items:center; gap:6px;
+      font-size:12px; padding:4px 8px; border-radius:999px; background:#eee; color:#333;
+    }
+    #scoreboard{
+      position:fixed; right:14px; top:14px; z-index:10;
+      background:#fff; border:1px solid #eee; border-radius:12px; padding:10px 12px;
+      box-shadow:0 6px 20px rgba(0,0,0,.08);
+      min-width:210px;
+    }
+    #scoreboard h3{margin:0 0 8px 0; font-size:14px; color:#444;}
+    .row{
+      display:flex; align-items:center; justify-content:space-between; gap:10px; margin:6px 0;
+      padding:6px 8px; border-radius:10px; background:#fafafa; border:1px solid #f0f0f0;
+    }
+    .row .name{font-weight:700;}
+    .row.p1 .name{color:var(--p1);}
+    .row.p2 .name{color:var(--p2);}
+    .shield{font-size:12px; color:#0a7;}
+    #wrapper{
+      padding:18px 10px 24px;
+      transition:background-color .4s ease;
+    }
+    #board{
+      display:grid;
+      grid-template-columns: repeat(6, 110px);
+      gap:12px;
+      justify-content:center;
+      margin:14px auto 10px;
+      max-width: 900px;
+    }
+    @media (max-width: 960px){
+      #board{ grid-template-columns: repeat(4, 110px); }
+    }
+    @media (max-width: 520px){
+      #board{ grid-template-columns: repeat(3, 100px); gap:10px; }
+    }
+    .card{
+      width:110px; height:150px; perspective: 900px; cursor:pointer;
+    }
+    .card-inner{
+      position:relative; width:100%; height:100%;
+      transform-style:preserve-3d; transition: transform .5s ease;
+      border-radius:12px; box-shadow:0 6px 18px rgba(0,0,0,.08);
+    }
+    .card.flipped .card-inner{ transform: rotateY(180deg); }
+    .face{
+      position:absolute; inset:0; backface-visibility:hidden;
+      border-radius:12px; overflow:hidden; display:flex; align-items:center; justify-content:center;
+      border:1px solid #e6e6e6; background:#fff;
+    }
+    .face.front{ transform: rotateY(180deg); }
+    .face img{ width:100%; height:100%; object-fit:cover; }
+    .back{
+      background:linear-gradient(180deg,#222 0%, #333 100%);
+      color:#fff; font-weight:700; font-size:14px; letter-spacing:.5px;
+      display:flex; align-items:center; justify-content:center; padding:10px;
+    }
+    .back small{ display:block; opacity:.85; font-weight:400; }
+    .card.matched{ cursor:default; opacity:.75; }
+    .card.disabled{ pointer-events:none; }
+    #log{
+      max-width:900px; margin:14px auto 0; padding:10px 14px; background:#fff;
+      border-radius:12px; border:1px solid #eee; max-height:190px; overflow:auto; font-size:14px;
+    }
+    #log p{ margin:6px 0; }
+    .hint{ color:var(--warn); font-weight:600; }
+    .gold{ color:var(--gold); font-weight:700; }
+    .toolbar{
+      max-width:900px; margin:0 auto 6px; display:flex; gap:8px; align-items:center; justify-content:center;
+      color:#555; font-size:14px;
+    }
+    .tool{
+      padding:6px 10px; border-radius:9px; border:1px solid #e8e8e8; background:#fff; cursor:pointer;
+    }
+    .tool[disabled]{ opacity:.5; cursor:not-allowed; }
+    #victoryMessage{
+      display:none; font-size:28px; font-weight:bold; color:var(--gold); text-align:center; margin:20px 0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Jogo da Memória — ODS</h1>
+    <span class="turn">Jogador atual: <span id="playerTurn">1</span></span>
+    <span class="badge" id="modeBadge" hidden>Modo: <strong id="modeText"></strong></span>
+  </header>
+
+  <aside id="scoreboard">
+    <h3>Placar</h3>
+    <div class="row p1"><span class="name">Jogador 1</span><span>Pts: <strong id="p1score">0</strong></span><span class="shield" id="p1shield" title="Proteção">🛡</span></div>
+    <div class="row p2"><span class="name">Jogador 2</span><span>Pts: <strong id="p2score">0</strong></span><span class="shield" id="p2shield" title="Proteção">🛡</span></div>
+  </aside>
+
+  <div id="wrapper">
+    <div class="toolbar">
+      <button class="tool" id="resetBtn">Reiniciar</button>
+      <button class="tool" id="shuffleBtn">Reembaralhar não viradas</button>
+    </div>
+
+    <div id="victoryMessage"></div>
+    <div id="board"></div>
+    <div id="log"></div>
+  </div>
+
+<script>
+/* -------------------- CARTAS ODS -------------------- */
+const pairImages = [
+  { pairId:1,imgA:"ODS/ods.1.jpeg",imgB:"ODS/ods_1.jpeg",altA:"ODS 1",altB:"ODS 1"},
+  { pairId:2,imgA:"ODS/ods.2.jpeg",imgB:"ODS/ods_2.jpeg",altA:"ODS 2",altB:"ODS 2"},
+  { pairId:3,imgA:"ODS/ods.3.jpeg",imgB:"ODS/ods_3.jpeg",altA:"ODS 3",altB:"ODS 3"},
+  { pairId:4,imgA:"ODS/ods.4.jpeg",imgB:"ODS/ods_4.jpeg",altA:"ODS 4",altB:"ODS 4"},
+  { pairId:5,imgA:"ODS/ods.5.jpeg",imgB:"ODS/ods_5.jpeg",altA:"ODS 5",altB:"ODS 5"},
+  { pairId:6,imgA:"ODS/ods.6.jpeg",imgB:"ODS/ods_6.jpeg",altA:"ODS 6",altB:"ODS 6"},
+  { pairId:7,imgA:"ODS/ods.7.jpeg",imgB:"ODS/ods_7.jpeg",altA:"ODS 7",altB:"ODS 7"},
+  { pairId:8,imgA:"ODS/ods.8.jpeg",imgB:"ODS/ods_8.jpeg",altA:"ODS 8",altB:"ODS 8"},
+  { pairId:9,imgA:"ODS/ods.9.jpeg",imgB:"ODS/ods_9.jpeg",altA:"ODS 9",altB:"ODS 9"},
+  { pairId:10,imgA:"ODS/ods.10.jpeg",imgB:"ODS/ods_10.jpeg",altA:"ODS 10",altB:"ODS 10"},
+  { pairId:11,imgA:"ODS/ods.11.jpeg",imgB:"ODS/ods_11.jpeg",altA:"ODS 11",altB:"ODS 11"},
+  { pairId:12,imgA:"ODS/ods.12.jpeg",imgB:"ODS/ods_12.jpeg",altA:"ODS 12",altB:"ODS 12"},
+  { pairId:13,imgA:"ODS/ods.13.jpeg",imgB:"ODS/ods_13.jpeg",altA:"ODS 13",altB:"ODS 13"},
+  { pairId:14,imgA:"ODS/ods.14.jpeg",imgB:"ODS/ods_14.jpeg",altA:"ODS 14",altB:"ODS 14"},
+  { pairId:15,imgA:"ODS/ods.15.jpeg",imgB:"ODS/ods_15.jpeg",altA:"ODS 15",altB:"ODS 15"},
+  { pairId:16,imgA:"ODS/ods.16.jpeg",imgB:"ODS/ods_16.jpeg",altA:"ODS 16",altB:"ODS 16"},
+  { pairId:17,imgA:"ODS/ods.17.jpeg",imgB:"ODS/ods_17.jpeg",altA:"ODS 17",altB:"ODS 17"}
+];
+
+/* -------------------- RODADAS -------------------- */
+const ROUNDS = [
+  pairImages.slice(0,6),
+  pairImages.slice(6,12),
+  pairImages.slice(12,17)
+];
+let currentRound = 0;
+
+/* -------------------- AÇÕES -------------------- */
+const ACTIONS = ["Jogue outra vez","Roube 1 ponto","Metade dos pontos","Proteção","Espionagem"];
+const actionVisual = {
+  "Jogue outra vez":"AÇÕES/jogar.jpeg",
+  "Roube 1 ponto":"AÇÕES/roube.jpeg",
+  "Metade dos pontos":"AÇÕES/metade.jpeg",
+  "Proteção":"AÇÕES/proteção.jpeg",
+  "Espionagem":null
+};
+
+/* -------------------- ELEMENTOS -------------------- */
+const board = document.getElementById("board");
+const log = document.getElementById("log");
+const playerTurnSpan = document.getElementById("playerTurn");
+const wrapper = document.getElementById("wrapper");
+const modeBadge = document.getElementById("modeBadge");
+const modeText = document.getElementById("modeText");
+const p1scoreEl = document.getElementById("p1score");
+const p2scoreEl = document.getElementById("p2score");
+const p1shieldEl = document.getElementById("p1shield");
+const p2shieldEl = document.getElementById("p2shield");
+const shuffleBtn = document.getElementById("shuffleBtn");
+const victoryMessage = document.getElementById("victoryMessage");
+
+/* -------------------- ESTADO -------------------- */
+let deck = [];
+let currentPlayer = 1;
+let firstPick = null;
+let lockBoard = false;
+let espionagemSelecting = 0;
+let espionagemChosen = [];
+let scores = {1:0, 2:0};
+let roundScores = {1:0, 2:0};
+let shield = {1:false, 2:false};
+let gameOver = false;
+
+/* -------------------- UTIL -------------------- */
+function shuffle(array){for(let i=array.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[array[i],array[j]]=[array[j],array[i]];}return array;}
+function updateHeaderColor(){ wrapper.style.backgroundColor = currentPlayer===1?"var(--board-p1)":"var(--board-p2)"; }
+function setMode(text){ if(!text){ modeBadge.hidden=true; modeText.textContent=""; return; } modeBadge.hidden=false; modeText.textContent=text; }
+function logMsg(html){ const p=document.createElement("p"); p.innerHTML=html; log.appendChild(p); log.scrollTop=log.scrollHeight; }
+function refreshScores(){ p1scoreEl.textContent=scores[1]; p2scoreEl.textContent=scores[2]; p1shieldEl.style.opacity=shield[1]?"1":".25"; p2shieldEl.style.opacity=shield[2]?"1":".25"; }
+function switchTurn(){ currentPlayer=currentPlayer===1?2:1; playerTurnSpan.textContent=currentPlayer; updateHeaderColor(); }
+function setToolsDisabled(disabled){ if(disabled){ shuffleBtn.setAttribute("disabled",""); } else{ shuffleBtn.removeAttribute("disabled"); } }
+function cancelCurrentPick(){ if(firstPick && deck[firstPick.index] && !deck[firstPick.index].matched){ deck[firstPick.index].flipped=false; } firstPick = null; }
+function showVictoryMessage(text){ victoryMessage.innerHTML=text; victoryMessage.style.display="block"; setTimeout(()=>{ victoryMessage.style.display="none"; },3000); }
+
+/* -------------------- RENDER -------------------- */
+function cardTemplate(card,index){
+  const div=document.createElement("div");
+  div.className="card"+(card.matched?" matched":"")+(card.disabled?" disabled":"");
+  div.dataset.index=index;
+
+  const inner=document.createElement("div");
+  inner.className="card-inner";
+
+  const back=document.createElement("div");
+  back.className="face back";
+  back.innerHTML="<div>?</div><small>Virar</small>";
+
+  const front=document.createElement("div");
+  front.className="face front";
+
+  if(card.type==="ODS"){
+    const img=document.createElement("img");
+    img.src=card.img; img.alt=card.alt||("ODS "+card.pairId);
+    front.appendChild(img);
+  }else{
+    if(actionVisual[card.value]){
+      const img=document.createElement("img");
+      img.src=actionVisual[card.value]; img.alt=card.value;
+      front.appendChild(img);
+    }else{
+      const wrap=document.createElement("div");
+      wrap.style.padding="10px"; wrap.style.textAlign="center";
+      const big=document.createElement("div");
+      big.style.fontWeight="800"; big.style.fontSize="14px"; big.textContent=card.value;
+      const small=document.createElement("small"); small.style.display="block"; small.style.color="#666"; small.textContent="Carta de Ação";
+      wrap.appendChild(big); wrap.appendChild(small);
+      front.appendChild(wrap);
+    }
+  }
+
+  if(card.flipped) div.classList.add("flipped");
+  inner.appendChild(back); inner.appendChild(front); div.appendChild(inner);
+  return div;
+}
+function render(){ board.innerHTML=""; deck.forEach((c,i)=>{ board.appendChild(cardTemplate(c,i)); }); }
+
+/* -------------------- DECK -------------------- */
+function buildDeck(){
+  const odsCards = ROUNDS[currentRound].flatMap(p => ([{id:crypto.randomUUID(),type:"ODS",pairId:p.pairId,img:p.imgA,alt:p.altA,flipped:false,matched:false},{id:crypto.randomUUID(),type:"ODS",pairId:p.pairId,img:p.imgB,alt:p.altB,flipped:false,matched:false}]));
+  const actionCards = ACTIONS.map(a => ({id:crypto.randomUUID(), type:"ACTION", value:a, flipped:false, matched:false}));
+  deck = shuffle([...odsCards, ...actionCards]);
+}
+
+/* -------------------- JOGO -------------------- */
+function resetGame(){
+  scores={1:0,2:0}; roundScores={1:0,2:0}; shield={1:false,2:false};
+  espionagemSelecting=0; espionagemChosen=[]; firstPick=null; lockBoard=false;
+  currentPlayer=1; gameOver=false; currentRound=0;
+  playerTurnSpan.textContent=currentPlayer; setMode(null); log.innerHTML="";
+  buildDeck(); updateHeaderColor(); refreshScores(); setToolsDisabled(false); render();
+}
+function reinsertActionCard(index){ const card=deck.splice(index,1)[0]; card.flipped=false; card.matched=false; const newIndex=Math.floor(Math.random()*(deck.length+1)); deck.splice(newIndex,0,card); }
+
+function endOfRoundCheck(){
+  const matchedODS = deck.filter(c=>c.type==="ODS" && c.matched).length;
+  const target = ROUNDS[currentRound].length*2;
+  if(matchedODS===target){
+    let msg;
+    if(roundScores[1]>roundScores[2]) msg=`🎉 PARABÉNS JOGADOR 1 VENCEU A RODADA!`;
+    else if(roundScores[2]>roundScores[1]) msg=`🎉 PARABÉNS JOGADOR 2 VENCEU A RODADA!`;
+    else msg=`⚖ EMPATE NESTA RODADA!`;
+    showVictoryMessage(msg);
+    setTimeout(nextRound,3200);
+  }
+}
+
+function nextRound(){
+  currentRound++;
+  if(currentRound<ROUNDS.length){
+    roundScores={1:0,2:0}; shield={1:false,2:false};
+    refreshScores(); firstPick=null; lockBoard=false; espionagemSelecting=0; espionagemChosen=[];
+    setMode(null); setToolsDisabled(false);
+    logMsg(`Iniciando rodada ${currentRound+1}...`);
+    buildDeck(); render();
+  } else {
+    gameOver=true;
+    let winner = scores[1]===scores[2] ? "⚖ EMPATE FINAL!" : scores[1]>scores[2] ? "🎉 JOGADOR 1 VENCEU O JOGO!" : "🎉 JOGADOR 2 VENCEU O JOGO!";
+    showVictoryMessage(winner);
+    logMsg(`<strong>Fim de jogo:</strong> ${winner}`);
+  }
+}
+
+function applyAction(action,index){
+  const me=currentPlayer, other=me===1?2:1;
+  cancelCurrentPick();
+
+  switch(action){
+    case "Jogue outra vez":
+      logMsg(`<strong>Jogador ${me}</strong> ativou <em>Jogue outra vez</em> — continua jogando.`);
+      setTimeout(()=>{
+        if(deck[index]) deck[index].flipped=false;
+        reinsertActionCard(index);
+        render();
+      },700);
+      break;
+
+    case "Roube 1 ponto":
+      if(shield[other]){
+        shield[other]=false;
+        logMsg(`🛡 O escudo do Jogador ${other} bloqueou o roubo!`);
+      } else {
+        if(scores[other]>0){
+          scores[other]-=1; scores[me]+=1;
+          logMsg(`<strong>Jogador ${me}</strong> roubou 1 ponto do Jogador ${other}.`);
+        } else logMsg(`Jogador ${other} não tem pontos para roubar.`);
+      }
+      refreshScores();
+      setTimeout(()=>{ if(deck[index]) deck[index].flipped=false; reinsertActionCard(index); render(); },700);
+      break;
+
+    case "Metade dos pontos":
+      if(shield[me]){
+        shield[me]=false;
+        logMsg(`🛡 Escudo bloqueou perda de pontos.`);
+      } else {
+        scores[me]=Math.floor(scores[me]/2);
+        logMsg(`<strong>Jogador ${me}</strong> ficou com metade dos pontos.`);
+      }
+      refreshScores();
+      setTimeout(()=>{ if(deck[index]) deck[index].flipped=false; reinsertActionCard(index); render(); },700);
+      break;
+
+    case "Proteção":
+      shield[me]=true; refreshScores();
+      logMsg(`🛡 <strong>Jogador ${me}</strong> ganhou proteção.`);
+      setTimeout(()=>{ if(deck[index]) deck[index].flipped=false; reinsertActionCard(index); render(); },700);
+      break;
+
+    case "Espionagem":
+      espionagemSelecting=2; espionagemChosen=[];
+      setMode("Espionagem: escolha 2 cartas para espiar");
+      setToolsDisabled(true);
+      logMsg(`<span class="hint">Espionagem ativada:</span> escolha <strong>2 cartas</strong> para espiar.`);
+      setTimeout(()=>{ if(deck[index]) deck[index].flipped=false; reinsertActionCard(index); render(); },400);
+      break;
+  }
+}
+
+function handleCardClick(index){
+  if(gameOver || lockBoard) return;
+  const card=deck[index];
+  if(!card || card.matched || card.flipped) return;
+
+  if(espionagemSelecting>0){
+    card.flipped=true; render();
+    espionagemChosen.push(index); espionagemSelecting--;
+    if(espionagemSelecting===0){
+      setTimeout(()=>{
+        espionagemChosen.forEach(i=>{ if(deck[i] && !deck[i].matched) deck[i].flipped=false; });
+        espionagemChosen=[]; setMode(null); setToolsDisabled(false); render();
+      },1200);
+    }
+    return;
+  }
+
+  card.flipped=true; render();
+
+  if(card.type==="ACTION"){
+    applyAction(card.value,index); return;
+  }
+
+  if(!firstPick){
+    firstPick={index,card};
+  } else {
+    lockBoard=true;
+    const prevIndex=firstPick.index; const prevCard=firstPick.card;
+
+    setTimeout(()=>{
+      if(prevCard.pairId===card.pairId){
+        deck[prevIndex].matched=true; deck[index].matched=true;
+        scores[currentPlayer]+=1; roundScores[currentPlayer]+=1;
+        logMsg(`<strong>Jogador ${currentPlayer}</strong> encontrou o par do ODS ${card.pairId}! (+1 ponto)`);
+        refreshScores();
+      } else {
+        deck[prevIndex].flipped=false; deck[index].flipped=false;
+        logMsg(`<strong>Jogador ${currentPlayer}</strong> errou o par (ODS ${prevCard.pairId} ≠ ODS ${card.pairId}).`);
+        switchTurn();
+      }
+      firstPick=null; lockBoard=false; render();
+      endOfRoundCheck();
+    },700);
+  }
+}
+
+/* -------------------- EVENTOS -------------------- */
+board.addEventListener("click",e=>{
+  const cardEl=e.target.closest(".card");
+  if(!cardEl) return;
+  handleCardClick(Number(cardEl.dataset.index));
+});
+
+document.getElementById("resetBtn").addEventListener("click",resetGame);
+
+shuffleBtn.addEventListener("click",()=>{
+  const remain=deck.map((c,i)=>({c,i})).filter(x=>!x.c.flipped && !x.c.matched);
+  const indices=remain.map(x=>x.i);
+  const items=remain.map(x=>x.c);
+  shuffle(items);
+  indices.forEach((idx,k)=>{ deck[idx]=items[k]; });
+  render();
+  logMsg("Reembaralhei as cartas ainda fechadas.");
+});
+
+/* -------------------- START -------------------- */
+resetGame();
+</script>
+</body>
+</html>
